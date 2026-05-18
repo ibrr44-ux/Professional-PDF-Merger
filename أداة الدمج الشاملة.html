@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المُدمج الاحترافي للصور و PDF</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://unpkg.com/downloadjs@1.4.7/download.min.js"></script>
+    
+    <style>
+        /* المتغيرات الأساسية - الوضع النهاري */
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #1e293b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+            --input-bg: #f8fafc;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* الوضع الليلي */
+        [data-theme="dark"] {
+            --primary: #3b82f6;
+            --primary-hover: #60a5fa;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f1f5f9;
+            --border: #334155;
+            --danger: #f87171;
+            --input-bg: #334155;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; transition: background 0.3s, color 0.3s; }
+        
+        body { background-color: var(--bg); color: var(--text); padding: 20px; min-height: 100vh; }
+        
+        .container { max-width: 800px; margin: 0 auto; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 30px; position: relative; }
+        
+        /* رأس الصفحة وزر الثيم */
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
+        h1 { font-size: 1.5rem; color: var(--primary); }
+        
+        .theme-toggle {
+            background: none; border: 1px solid var(--border); color: var(--text);
+            padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;
+        }
+        .theme-toggle:hover { background: var(--bg); }
+
+        /* منطقة الرفع */
+        .upload-box {
+            border: 2px dashed var(--border); padding: 40px; text-align: center;
+            border-radius: 12px; cursor: pointer; background: var(--input-bg); margin-bottom: 25px;
+            transition: 0.3s;
+        }
+        .upload-box:hover { border-color: var(--primary); background: var(--bg); }
+        .upload-icon { font-size: 40px; color: var(--primary); display: block; margin-bottom: 10px; }
+
+        /* منطقة الإعدادات المتقدمة */
+        .settings-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px; margin-bottom: 25px; background: var(--bg); padding: 15px; border-radius: 10px;
+        }
+        .setting-item label { display: block; margin-bottom: 5px; font-size: 0.9rem; font-weight: 600; }
+        .setting-input {
+            width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border);
+            background: var(--card); color: var(--text); outline: none;
+        }
+        .setting-input:focus { border-color: var(--primary); }
+        
+        .range-wrap { display: flex; align-items: center; gap: 10px; }
+        input[type="range"] { flex: 1; accent-color: var(--primary); cursor: pointer; }
+
+        /* قائمة الملفات */
+        .list { list-style: none; min-height: 50px; margin-bottom: 25px; }
+        .item {
+            display: flex; align-items: center; padding: 12px; background: var(--card);
+            border: 1px solid var(--border); margin-bottom: 8px; border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .item.dragging { opacity: 0.5; border: 2px dashed var(--primary); }
+        
+        .preview {
+            width: 45px; height: 45px; margin-left: 15px; background: var(--bg);
+            border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+            flex-shrink: 0; overflow: hidden;
+        }
+        .preview img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .info { flex: 1; min-width: 0; }
+        .name { font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;}
+        .size { font-size: 0.8rem; color: var(--primary); opacity: 0.8; }
+
+        /* الأزرار */
+        .actions-row { display: flex; gap: 15px; margin-top: 20px; }
+        .btn {
+            border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer;
+            font-size: 1rem; font-weight: 600; transition: 0.2s; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .btn-primary:disabled { background: var(--border); cursor: not-allowed; transform: none; color: var(--text); opacity: 0.6; }
+        
+        .btn-danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); flex: 0 0 auto; }
+        .btn-danger:hover { background: var(--danger); color: white; }
+
+        /* التنبيهات */
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: var(--text); color: var(--bg); padding: 12px 24px; border-radius: 30px;
+            opacity: 0; pointer-events: none; transition: 0.3s; z-index: 1000; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        @media (max-width: 600px) {
+            .actions-row { flex-direction: column-reverse; }
+            .btn-danger { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>أداة الدمج الشاملة</h1>
+            <small style="opacity: 0.7">صور + PDF بضغط عالي</small>
+        </div>
+        <button class="theme-toggle" id="themeBtn" title="تغيير المظهر">🌙</button>
+    </header>
+
+    <div class="upload-box" id="dropZone">
+        <span class="upload-icon">📂</span>
+        <h3>اضغط لاختيار الملفات أو اسحبها هنا</h3>
+        <p style="font-size: 0.85rem; opacity: 0.7;">يدعم JPG, PNG, PDF</p>
+        <input type="file" id="fileInput" multiple accept="image/*,application/pdf" style="display:none">
+    </div>
+
+    <!-- إعدادات متقدمة -->
+    <div class="settings-grid">
+        <div class="setting-item">
+            <label>اسم الملف النهائي</label>
+            <input type="text" id="fileNameInput" class="setting-input" placeholder="مثال: تقرير-2023" value="Merged-File">
+        </div>
+        
+        <div class="setting-item">
+            <label>اتجاه الصفحة (للصور الجديدة)</label>
+            <select id="orientationSelect" class="setting-input">
+                <option value="portrait">طولي (Portrait)</option>
+                <option value="landscape">عرضي (Landscape)</option>
+            </select>
+        </div>
+
+        <div class="setting-item">
+            <label>جودة الصور: <span id="qualityVal">70%</span></label>
+            <div class="range-wrap">
+                <input type="range" id="quality" min="0.1" max="1.0" step="0.1" value="0.7">
+            </div>
+        </div>
+    </div>
+
+    <ul class="list" id="fileList"></ul>
+
+    <div class="actions-row">
+        <button id="mergeBtn" class="btn btn-primary" disabled>
+            <span>🚀 بدء الدمج</span>
+        </button>
+        <button id="clearBtn" class="btn btn-danger">
+            <span>🗑️ مسح الكل</span>
+        </button>
+    </div>
+</div>
+
+<div id="toast" class="toast">تمت العملية بنجاح</div>
+
+<script>
+    const { PDFDocument } = PDFLib;
+    let filesQueue = [];
+
+    // عناصر الواجهة
+    const themeBtn = document.getElementById('themeBtn');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const mergeBtn = document.getElementById('mergeBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const qualityInput = document.getElementById('quality');
+    const qualityVal = document.getElementById('qualityVal');
+    const fileNameInput = document.getElementById('fileNameInput');
+    const orientationSelect = document.getElementById('orientationSelect');
+    const toast = document.getElementById('toast');
+
+    // --- 1. إدارة الثيم (ليلي/نهاري) ---
+    function initTheme() {
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.body.setAttribute('data-theme', savedTheme);
+        themeBtn.textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+    }
+    
+    themeBtn.onclick = () => {
+        const current = document.body.getAttribute('data-theme');
+        const newTheme = current === 'dark' ? 'light' : 'dark';
+        document.body.setAttribute('data-theme', newTheme);
+        localStorage.setItem('theme', newTheme);
+        themeBtn.textContent = newTheme === 'dark' ? '☀️' : '🌙';
+    };
+    initTheme();
+
+    // --- 2. إدارة الملفات (الرفع والقائمة) ---
+    qualityInput.oninput = (e) => qualityVal.innerText = Math.round(e.target.value * 100) + '%';
+    
+    dropZone.onclick = () => fileInput.click();
+    
+    fileInput.onchange = (e) => processFiles(e.target.files);
+    
+    dropZone.ondragover = (e) => { e.preventDefault(); dropZone.style.borderColor = 'var(--primary)'; };
+    dropZone.ondragleave = () => dropZone.style.borderColor = 'var(--border)';
+    dropZone.ondrop = (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = 'var(--border)';
+        processFiles(e.dataTransfer.files);
+    };
+
+    function processFiles(files) {
+        Array.from(files).forEach(file => {
+            const isPdf = file.type === 'application/pdf';
+            const isImg = file.type.startsWith('image/');
+            if (!isPdf && !isImg) return;
+
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                filesQueue.push({
+                    id: Date.now() + Math.random(),
+                    file: file,
+                    type: isPdf ? 'pdf' : 'image',
+                    data: evt.target.result,
+                    name: file.name
+                });
+                renderList();
+            };
+
+            if (isPdf) {
+                reader.readAsArrayBuffer(file);
+            } else {
+                reader.readAsDataURL(file);
+            }
+        });
+        fileInput.value = '';
+    }
+
+    function renderList() {
+        fileList.innerHTML = '';
+        mergeBtn.disabled = filesQueue.length === 0;
+        mergeBtn.innerHTML = filesQueue.length 
+            ? `<span>🚀 دمج ${filesQueue.length} ملف</span>` 
+            : `<span>🚀 بدء الدمج</span>`;
+
+        filesQueue.forEach((item, idx) => {
+            const li = document.createElement('li');
+            li.className = 'item';
+            li.draggable = true;
+            
+            let previewHtml = item.type === 'pdf' ? '📄' : `<img src="${item.data}">`;
+            
+            li.innerHTML = `
+                <div class="preview">${previewHtml}</div>
+                <div class="info">
+                    <span class="name" title="${item.name}">${item.name}</span>
+                    <span class="size">${(item.file.size/1024).toFixed(1)} KB</span>
+                </div>
+                <button onclick="removeFile(${idx})" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:1.2rem;padding:5px;">&times;</button>
+            `;
+
+            // منطق السحب والإفلات
+            li.ondragstart = (e) => {
+                e.dataTransfer.setData('text/plain', idx);
+                li.classList.add('dragging');
+            };
+            li.ondragend = () => li.classList.remove('dragging');
+            li.ondragover = (e) => e.preventDefault();
+            li.ondrop = (e) => {
+                e.preventDefault();
+                const from = parseInt(e.dataTransfer.getData('text/plain'));
+                const to = idx;
+                if (from !== to) {
+                    const moved = filesQueue.splice(from, 1)[0];
+                    filesQueue.splice(to, 0, moved);
+                    renderList();
+                }
+            };
+
+            fileList.appendChild(li);
+        });
+    }
+
+    window.removeFile = (idx) => {
+        filesQueue.splice(idx, 1);
+        renderList();
+    };
+
+    // --- 3. زر المسح الكلي ---
+    clearBtn.onclick = () => {
+        if(filesQueue.length > 0 && confirm('هل أنت متأكد من مسح جميع الملفات؟')) {
+            filesQueue = [];
+            renderList();
+            showToast('تم مسح القائمة');
+        }
+    };
+
+    function showToast(msg) {
+        toast.innerText = msg;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // --- 4. منطق الضغط ---
+    function compressImage(base64Data, quality) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.src = base64Data;
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+
+                canvas.toBlob((blob) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(new Uint8Array(reader.result));
+                    reader.onerror = reject;
+                    reader.readAsArrayBuffer(blob);
+                }, 'image/jpeg', quality);
+            };
+            img.onerror = reject;
+        });
+    }
+
+    // --- 5. الدمج النهائي ---
+    mergeBtn.onclick = async () => {
+        if (filesQueue.length === 0) return;
+        
+        const quality = parseFloat(qualityInput.value);
+        const orientation = orientationSelect.value;
+        let fileName = fileNameInput.value.trim() || 'Merged-File';
+        if (!fileName.toLowerCase().endsWith('.pdf')) fileName += '.pdf';
+
+        // تعيين أبعاد الصفحة بناءً على الاتجاه
+        // A4: Portrait (595.28 x 841.89), Landscape (841.89 x 595.28)
+        let pageWidth = 595.28;
+        let pageHeight = 841.89;
+        if (orientation === 'landscape') {
+            [pageWidth, pageHeight] = [pageHeight, pageWidth];
+        }
+
+        mergeBtn.disabled = true;
+        mergeBtn.innerHTML = '<span>⏳ جاري المعالجة...</span>';
+
+        try {
+            const pdfDoc = await PDFDocument.create();
+
+            for (const item of filesQueue) {
+                if (item.type === 'pdf') {
+                    // دمج ملف PDF (يحافظ على أبعاده الأصلية)
+                    const srcDoc = await PDFDocument.load(item.data);
+                    const copiedPages = await pdfDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+                    copiedPages.forEach(page => pdfDoc.addPage(page));
+                } else {
+                    // معالجة الصورة
+                    const imgBytes = await compressImage(item.data, quality);
+                    const pdfImage = await pdfDoc.embedJpg(imgBytes);
+                    
+                    // إنشاء صفحة بالأبعاد المحددة
+                    const page = pdfDoc.addPage([pageWidth, pageHeight]);
+                    const { width, height } = pdfImage.scale(1);
+
+                    // حساب "Fit" ليظهر كاملاً
+                    const ratio = Math.min(
+                        (pageWidth - 40) / width,
+                        (pageHeight - 40) / height
+                    );
+                    
+                    const w = width * ratio;
+                    const h = height * ratio;
+                    
+                    page.drawImage(pdfImage, {
+                        x: (pageWidth - w) / 2,
+                        y: (pageHeight - h) / 2,
+                        width: w,
+                        height: h,
+                    });
+                }
+            }
+
+            const pdfBytes = await pdfDoc.save();
+            download(pdfBytes, fileName, "application/pdf");
+            showToast('تم إنشاء الملف وتحميله!');
+
+        } catch (err) {
+            console.error(err);
+            alert('حدث خطأ: ' + err.message);
+        } finally {
+            mergeBtn.disabled = false;
+            renderList();
+        }
+    };
+</script>
+
+</body>
+</html>
